@@ -1,0 +1,20 @@
+[Unit]
+Description=Prometheus Nginx Exporter
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+User=nginx_exporter
+Group=nginx_exporter
+Type=simple
+ExecStart=/usr/local/bin/nginx-prometheus-exporter \
+  --nginx.scrape-uri=http://127.0.0.1:8080/stub_status \
+  --web.listen-address=:9113
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

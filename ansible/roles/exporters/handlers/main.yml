@@ -1,0 +1,7 @@
+---
+- name: Reload systemd and restart nginx-exporter
+  ansible.builtin.systemd:
+    name: nginx-exporter
+    daemon_reload: true
+    state: restarted
+    enabled: true

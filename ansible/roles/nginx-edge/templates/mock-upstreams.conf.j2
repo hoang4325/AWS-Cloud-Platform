@@ -1,0 +1,17 @@
+server {
+    listen 127.0.0.1:8081;
+    default_type application/json;
+    location / {
+        add_header Cache-Control "public, max-age=60";
+        return 200 '{"status":"ok","served_by":"mock-backend-1","timestamp":"$time_iso8601"}\n';
+    }
+}
+
+server {
+    listen 127.0.0.1:8082;
+    default_type application/json;
+    location / {
+        add_header Cache-Control "public, max-age=60";
+        return 200 '{"status":"ok","served_by":"mock-backend-2","timestamp":"$time_iso8601"}\n';
+    }
+}

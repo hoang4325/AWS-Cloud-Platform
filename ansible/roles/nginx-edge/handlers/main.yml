@@ -1,0 +1,10 @@
+---
+- name: Validate and reload nginx
+  ansible.builtin.command: nginx -t
+  changed_when: true # Bat buoc true de kich hoat handler Reload nginx service trong chuoi notify
+  notify: Reload nginx service
+
+- name: Reload nginx service
+  ansible.builtin.service:
+    name: nginx
+    state: reloaded

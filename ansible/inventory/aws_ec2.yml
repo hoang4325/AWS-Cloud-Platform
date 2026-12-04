@@ -1,0 +1,19 @@
+plugin: amazon.aws.aws_ec2
+regions:
+  - ap-southeast-1
+
+filters:
+  tag:Project: cloud-platform
+  tag:Environment: dev
+  tag:Role: edge-proxy
+  instance-state-name: running
+
+keyed_groups:
+  # Tu dong gom nhom theo Tag Role -> tao thanh nhom "role_edge_proxy"
+  - key: tags.Role
+    prefix: role
+    separator: "_"
+
+compose:
+  # BAT BUOC khi dung SSM: aws_ssm ket noi bang Instance ID, khong dung IP
+  ansible_host: instance_id

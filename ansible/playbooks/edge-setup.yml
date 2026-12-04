@@ -1,0 +1,9 @@
+---
+- name: Cau hinh Linux Hardening, Nginx Edge va Prometheus Exporters
+  hosts: role_edge_proxy
+  gather_facts: true
+
+  roles:
+    - linux-hardening
+    - nginx-edge
+    - exporters

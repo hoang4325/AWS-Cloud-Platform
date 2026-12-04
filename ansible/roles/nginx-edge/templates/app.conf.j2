@@ -1,0 +1,71 @@
+# Khai bao vung nho Cache va vung dem Rate Limit
+proxy_cache_path /var/cache/nginx levels=1:2 keys_zone=api_cache:10m max_size=200m inactive=10m use_temp_path=off;
+limit_req_zone $binary_remote_addr zone=api_limit:10m rate=5r/s;
+
+# Load Balancer Pool + Passive Health Check
+upstream app_backend {
+    least_conn;
+{% for server in upstream_servers %}
+    server {{ server }} max_fails=3 fail_timeout=30s;
+{% endfor %}
+    keepalive 32;
+}
+
+server {
+    listen 80 default_server;
+    server_name _;
+    server_tokens off; # An phien ban Nginx de giam thong tin cho ke tan cong
+
+    # 1. Endpoint Health / Dynamic -> KHONG Cache (de test Load Balancing xoay vong)
+    location /api/health {
+        proxy_pass http://app_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    # 2. Endpoint API Doc -> Bat du Proxy Cache + Rate Limit + Chong Cache Stampede
+    location /api/items {
+        limit_req zone=api_limit burst=10 nodelay;
+        limit_req_status 429;
+
+        proxy_cache api_cache;
+        proxy_cache_valid 200 60s;
+        proxy_cache_lock on;
+        proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+
+        add_header X-Cache-Status $upstream_cache_status always;
+
+        proxy_pass http://app_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 10s;
+    }
+
+    # 3. Mac dinh chuyen tiep toan bo traffic con lai ve backend
+    location / {
+        proxy_pass http://app_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+
+# Endpoint noi bo chi cho loopback (127.0.0.1) doc de nginx-exporter thu thap metric
+server {
+    listen 127.0.0.1:8080;
+    server_name localhost;
+
+    location /stub_status {
+        stub_status;
+        allow 127.0.0.1;
+        deny all;
+    }
+}

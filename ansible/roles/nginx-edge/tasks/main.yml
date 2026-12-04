@@ -1,0 +1,47 @@
+---
+- name: Cai dat Nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+
+- name: Tao thu muc cache cho Nginx voi dung quyen www-data
+  ansible.builtin.file:
+    path: /var/cache/nginx
+    state: directory
+    owner: www-data
+    group: www-data
+    mode: "0755"
+
+- name: Xoa site default mac dinh cua Nginx
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Validate and reload nginx
+
+- name: Trien khai file cau hinh Mock Upstreams (chi bat o Chang 2)
+  ansible.builtin.template:
+    src: mock-upstreams.conf.j2
+    dest: /etc/nginx/conf.d/mock-upstreams.conf
+    mode: "0644"
+  when: enable_mock_upstreams | bool
+  notify: Validate and reload nginx
+
+- name: Go bo Mock Upstreams khi chuyen sang EKS (Chang 3)
+  ansible.builtin.file:
+    path: /etc/nginx/conf.d/mock-upstreams.conf
+    state: absent
+  when: not (enable_mock_upstreams | bool)
+  notify: Validate and reload nginx
+
+- name: Trien khai cau hinh Reverse Proxy, Load Balancing, Cache va Rate Limit
+  ansible.builtin.template:
+    src: app.conf.j2
+    dest: /etc/nginx/conf.d/app.conf
+    mode: "0644"
+  notify: Validate and reload nginx
+
+- name: Dam bao Nginx luon chay va khoi dong cung he thong
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true
