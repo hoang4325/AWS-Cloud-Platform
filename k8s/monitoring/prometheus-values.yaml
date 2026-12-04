@@ -1,0 +1,67 @@
+grafana:
+  adminPassword: "ChangeMeInLab123!" # Chi dung port-forward cuc bo, khong mo ra Internet
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 384Mi
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      url: http://loki-gateway.monitoring.svc.cluster.local
+      access: proxy
+
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
+    # Keo truc tiep metric Linux va Nginx tu EC2 Edge (Private IP: 10.0.1.43)
+    additionalScrapeConfigs:
+      - job_name: "edge-node-exporter"
+        static_configs:
+          - targets: ["10.0.1.43:9100"]
+            labels:
+              instance: "ec2-edge-proxy"
+              role: "edge-proxy"
+      - job_name: "edge-nginx-exporter"
+        static_configs:
+          - targets: ["10.0.1.43:9113"]
+            labels:
+              instance: "ec2-edge-proxy"
+              role: "edge-proxy"
+
+additionalPrometheusRulesMap:
+  cloud-platform-alerts:
+    groups:
+      - name: edge-and-app-alerts
+        rules:
+          - alert: EdgeDiskAlmostFull
+            expr: (1 - (node_filesystem_avail_bytes{job="edge-node-exporter",mountpoint="/"} / node_filesystem_size_bytes{job="edge-node-exporter",mountpoint="/"})) * 100 > 80
+            for: 30s
+            labels:
+              severity: critical
+            annotations:
+              summary: "EC2 Edge disk usage vuot nguong 80%"
+              description: "O dia goc (/) tren {{ $labels.instance }} dang day {{ $value | printf \"%.1f\" }}%."
+
+          - alert: EdgeNginxDown
+            expr: nginx_up{job="edge-nginx-exporter"} == 0
+            for: 30s
+            labels:
+              severity: critical
+            annotations:
+              summary: "Nginx tren EC2 Edge khong phan hoi"
+
+          - alert: PodOOMKilled
+            expr: kube_pod_container_status_last_terminated_reason{namespace="default",reason="OOMKilled"} == 1
+            for: 15s
+            labels:
+              severity: warning
+            annotations:
+              summary: "Pod {{ $labels.pod }} vua bi OOMKilled (Exit Code 137)"

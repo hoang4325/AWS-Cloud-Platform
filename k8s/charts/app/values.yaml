@@ -1,0 +1,31 @@
+replicaCount: 2
+
+image:
+  repository: "" # Truyen tu CI/CD hoac lenh helm upgrade
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  name: app-sa
+  irsaRoleArn: ""
+
+db:
+  host: ""
+  name: "appdb"
+  user: "appadmin"
+  password: "" # Khong hardcode vao Git! Truyen qua --set tu SSM/CI Secret
+
+s3Bucket: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 300m
+    memory: 256Mi
+
+autoscaling:
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 60
