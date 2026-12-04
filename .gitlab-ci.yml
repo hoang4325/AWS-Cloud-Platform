@@ -1,0 +1,69 @@
+stages:
+  - validate
+  - build
+  - security_scan
+  - push
+  - deploy
+
+variables:
+  AWS_REGION: "ap-southeast-1"
+  IMAGE_TAG: "$CI_COMMIT_SHORT_SHA"
+  IMAGE_URI: "$ECR_REPO_URL:$IMAGE_TAG"
+
+validate_code:
+  stage: validate
+  image: hashicorp/terraform:1.10
+  script:
+    - terraform fmt -check -recursive terraform/
+
+build_image:
+  stage: build
+  image: docker:27
+  services:
+    - docker:27-dind
+  script:
+    - docker build -t "$IMAGE_URI" app/
+    - docker save "$IMAGE_URI" -o image.tar
+  artifacts:
+    paths: [image.tar]
+    expire_in: 1 hour
+
+trivy_scan:
+  stage: security_scan
+  image:
+    name: aquasec/trivy:0.57.1
+    entrypoint: [""]
+  script:
+    # Chan ngay pipeline neu image dinh lo hong CRITICAL da co ban va
+    - trivy image --input image.tar --exit-code 1 --severity CRITICAL --ignore-unfixed
+
+push_ecr:
+  stage: push
+  image: registry.gitlab.com/gitlab-org/cloud-deploy/aws-base:latest
+  services:
+    - docker:27-dind
+  script:
+    - docker load -i image.tar
+    - aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REPO_URL"
+    - docker push "$IMAGE_URI"
+
+deploy_eks:
+  stage: deploy
+  image: alpine/helm:3.16
+  script:
+    - apk add --no-cache aws-cli curl bash
+    - aws eks update-kubeconfig --name "$EKS_CLUSTER_NAME" --region "$AWS_REGION"
+    - DB_PASS=$(aws ssm get-parameter --name "$DB_PASS_SSM_PARAM" --with-decryption --query "Parameter.Value" --output text)
+    - |
+      helm upgrade --install cloud-platform-app k8s/charts/app \
+        --set image.repository="$ECR_REPO_URL" \
+        --set image.tag="$IMAGE_TAG" \
+        --set serviceAccount.irsaRoleArn="$APP_IRSA_ROLE_ARN" \
+        --set db.host="$RDS_ENDPOINT" \
+        --set db.password="$DB_PASS" \
+        --set s3Bucket="$APP_S3_BUCKET" \
+        --wait --timeout 3m
+    - chmod +x scripts/smoke-test.sh
+    - ./scripts/smoke-test.sh "http://${EDGE_PUBLIC_IP}/api/health" cloud-platform-app
+  only:
+    - main
